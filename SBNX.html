@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+<meta charset="UTF-8">
+<title>SBNX – Anunțuri</title>
+<style>
+body { font-family: Arial, sans-serif; max-width: 700px; margin: auto; padding: 20px; }
+input, textarea, select, button { width: 100%; padding: 8px; margin: 5px 0; box-sizing: border-box; }
+button { background-color: #0a74da; color: white; border: none; cursor: pointer; margin-top: 5px; }
+button.red { background-color: #c0392b; }
+.ad { border: 1px solid #ccc; padding: 10px; margin-top: 15px; }
+.ad img { max-width: 100px; margin: 5px; }
+</style>
+</head>
+<body>
+
+<h1>SBNX – Anunțuri</h1>
+
+<label for="langSelect">Selectează limba:</label>
+<select id="langSelect">
+  <option value="ro">Română</option>
+  <option value="en">English</option>
+</select>
+
+<form id="adForm">
+  <input type="text" id="title" placeholder="Titlu (max 60)" maxlength="60" required>
+  <textarea id="description" placeholder="Descriere (max 500)" maxlength="500" required></textarea>
+
+  <select id="category" required></select>
+  <select id="condition" required></select>
+
+  <input type="number" id="price" placeholder="Preț" required>
+  <select id="currency">
+    <option>RON</option>
+    <option>EUR</option>
+    <option>USD</option>
+  </select>
+
+  <input type="file" id="image" multiple accept="image/*">
+  <button type="button" id="publishBtn">Plătește & Publică</button>
+</form>
+
+<hr>
+<div id="ads"></div>
+
+<script>
+let ads = JSON.parse(localStorage.getItem("sbnx_ads") || "[]");
+let editIndex = null;
+
+const translations = {
+  ro: {
+    titleApp: "SBNX – Anunțuri",
+    title: "Titlu (max 60)",
+    description: "Descriere (max 500)",
+    price: "Preț",
+    publish: "Plătește & Publică",
+    buy: "Cumpără",
+    edit: "Editează",
+    del: "Șterge",
+    categories: ["Categorie","Electronice","Auto","Imobiliare","Haine","Altele"],
+    conditions: ["Stare","Nou","Ca nou","Utilizat","Pentru piese"]
+  },
+  en: {
+    titleApp: "SBNX – Listings",
+    title: "Title (max 60)",
+    description: "Description (max 500)",
+    price: "Price",
+    publish: "Pay & Publish",
+    buy: "Buy",
+    edit: "Edit",
+    del: "Delete",
+    categories: ["Category","Electronics","Cars","Real Estate","Clothes","Other"],
+    conditions: ["Condition","New","Like new","Used","For parts"]
+  }
+};
+
+const langSelect = document.getElementById("langSelect");
+const appTitle = document.querySelector("h1");
+const title = document.getElementById("title");
+const description = document.getElementById("description");
+const price = document.getElementById("price");
+const currency = document.getElementById("currency");
+const category = document.getElementById("category");
+const condition = document.getElementById("condition");
+const image = document.getElementById("image");
+const publishBtn = document.getElementById("publishBtn");
+const adsDiv = document.getElementById("ads");
+
+let currentLang = "ro";
+
+function setLanguage(lang){
+  currentLang = lang;
+  const t = translations[lang];
+  appTitle.innerText = t.titleApp;
+  title.placeholder = t.title;
+  description.placeholder = t.description;
+  price.placeholder = t.price;
+  publishBtn.innerText = t.publish;
+
+  category.innerHTML = "";
+  t.categories.forEach((c,i)=>{
+    category.innerHTML += `<option value="${i===0?"":c}">${c}</option>`;
+  });
+
+  condition.innerHTML = "";
+  t.conditions.forEach((c,i)=>{
+    condition.innerHTML += `<option value="${i===0?"":c}">${c}</option>`;
+  });
+
+  renderAds();
+}
+
+langSelect.addEventListener("change", e=>setLanguage(e.target.value));
+setLanguage(localStorage.getItem("sbnx_lang") || "ro");
+
+langSelect.addEventListener("change", e=>{
+  localStorage.setItem("sbnx_lang", e.target.value);
+  setLanguage(e.target.value);
+});
+
+function readImages(files){
+  return new Promise((resolve)=>{
+    let images = [];
+    let loaded = 0;
+    if(files.length===0) resolve([]);
+    [...files].forEach(file=>{
+      const reader = new FileReader();
+      reader.onload = ()=>{
+        images.push(reader.result);
+        loaded++;
+        if(loaded === files.length) resolve(images);
+      };
+      reader.readAsDataURL(file);
+    });
+  });
+}
+
+publishBtn.addEventListener("click", async ()=>{
+  if(!title.value || !description.value || !category.value || !condition.value) return alert("Completează toate câmpurile");
+
+  const imgs = await readImages(image.files);
+
+  const ad = {
+    title: title.value,
+    description: description.value,
+    category: category.value,
+    condition: condition.value,
+    price: price.value,
+    currency: currency.value,
+    images: imgs
+  };
+
+  if(editIndex !== null){
+    // păstrează imaginile vechi dacă nu adaugi altele
+    if(imgs.length===0) ad.images = ads[editIndex].images;
+    ads[editIndex] = ad;
+    editIndex = null;
+  } else ads.push(ad);
+
+  document.getElementById("adForm").reset();
+  saveAds();
+  renderAds();
+});
+
+function saveAds(){
+  localStorage.setItem("sbnx_ads", JSON.stringify(ads));
+}
+
+function renderAds(){
+  adsDiv.innerHTML = "";
+  ads.forEach((ad,i)=>{
+    let imgs="";
+    ad.images.forEach(img=>imgs+=`<img src="${img}">`);
+    adsDiv.innerHTML += `
+      <div class="ad">
+        <h3>${ad.title}</h3>
+        ${imgs}
+        <p>${ad.description}</p>
+        <p>${ad.category} | ${ad.condition}</p>
+        <strong>${ad.price} ${ad.currency}</strong><br><br>
+        <button onclick="buyAd(${i})">${translations[currentLang].buy}</button>
+        <button onclick="editAd(${i})">${translations[currentLang].edit}</button>
+        <button class="red" onclick="deleteAd(${i})">${translations[currentLang].del}</button>
+      </div>
+    `;
+  });
+}
+
+function deleteAd(i){ 
+  ads.splice(i,1); 
+  if(editIndex===i) editIndex=null;
+  saveAds();
+  renderAds(); 
+}
+
+function editAd(i){
+  const ad = ads[i];
+  title.value = ad.title;
+  description.value = ad.description;
+  category.value = ad.category;
+  condition.value = ad.condition;
+  price.value = ad.price;
+  currency.value = ad.currency;
+  editIndex = i;
+}
+
+function buyAd(i){
+  const ad = ads[i];
+  alert(`${translations[currentLang].buy}: ${ad.title}\n${ad.price} ${ad.currency}`);
+}
+
+renderAds();
+</script>
+
+</body>
+</html>
